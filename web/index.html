@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Giám sát giỏ hàng</title>
+<style>body{font:16px system-ui;background:#edf2f6;color:#243044;margin:0;padding:24px}main{max-width:1150px;margin:auto}section{background:white;border-radius:12px;padding:20px;margin:16px 0;overflow:auto}h1{margin-bottom:4px}.bad{color:#b42318;font-weight:700}.good{color:#14804a}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #ddd;text-align:left}#revenue{font-size:28px;color:#14804a}small{color:#586779}</style>
+<main><h1>Giám sát giỏ hàng</h1><p id="connection">Đang kết nối…</p>
+<section><div id="revenue">Doanh thu hôm nay</div></section>
+<section><h2>Phạm vi BLE</h2><p id="station"></p><small>RSSI càng âm càng yếu. Sóng yếu/mất sóng có thể do khoảng cách hoặc vật cản. Khoảng cách mét chỉ hiển thị sau khi hiệu chuẩn.</small><table><thead><tr><th>Giỏ</th><th>Trạng thái</th><th>RSSI lọc / gốc</th><th>Ước lượng</th><th>Wi-Fi giỏ</th><th>Hàng</th><th>Cân</th></tr></thead><tbody id="carts"></tbody></table></section>
+<section><h2>Cảnh báo</h2><div id="alerts"></div></section>
+<section><h2>Đơn đã thanh toán hôm nay</h2><table><thead><tr><th>Mã đơn</th><th>Sản phẩm</th><th>Số tiền</th></tr></thead><tbody id="orders"></tbody></table></section></main>
+<script>
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>Number(v).toLocaleString('vi-VN')+' VNĐ';
+async function load(){try{
+ const r=await fetch('/api/dashboard',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json(),b=d.ble;
+ document.querySelector('#connection').textContent='Cập nhật: '+new Date().toLocaleTimeString('vi-VN');
+ document.querySelector('#revenue').textContent='Doanh thu hôm nay: '+money(d.dailyTotal);
+ document.querySelector('#station').textContent=(b.stationOnline?'Trạm đang online':'Trạm offline / chưa kết nối')+` · Phạm vi mục tiêu ${b.limits.targetRangeM} m (cần hiệu chuẩn) · Cảnh báo dưới ${b.limits.weakRssi} dBm trong ${b.limits.weakHold/1000}s · Mất tín hiệu ${b.limits.bleTimeout/1000}s`;
+ document.querySelector('#carts').innerHTML=Object.entries(b.carts).map(([id,c])=>`<tr><td>${esc(id)}</td><td class="${c.rangeStatus==='IN_RANGE'?'good':'bad'}">${esc({UNKNOWN:'Chưa xác định',LOST:'Mất / chưa nhận BLE',WEAK:'Sóng yếu kéo dài',IN_RANGE:'Trong vùng nhận'}[c.rangeStatus])}</td><td>${c.bleOnline?esc(Number(c.rssi).toFixed(1))+' / '+esc(c.rawRssi)+' dBm':'— (dữ liệu cũ)'}</td><td>${c.distanceEstimateM===null?'Chưa hiệu chuẩn / không có sóng':esc(c.distanceEstimateM)+' m (ước lượng)'}</td><td>${c.cartOnline?'Online':'Offline'}</td><td>${esc(c.itemCount)}</td><td class="${c.weightAlarm||!c.cartOnline?'bad':'good'}">${!c.cartOnline?'Dữ liệu cũ':c.weightCheckEnabled===false?'Đang tắt (chế độ thử)':!c.weightReady?'Cân chưa sẵn sàng':c.weightAlarm?'Sai khối lượng':esc(c.weightG)+' g'}</td></tr>`).join('');
+ const active=b.alerts.filter(a=>!a.resolved);document.querySelector('#alerts').innerHTML=active.length?active.map(a=>`<p class="bad">${esc(a.cartId)} · ${esc(a.kind)}: ${esc(a.message)}</p>`).join(''):'Không có cảnh báo đang hoạt động';
+ document.querySelector('#orders').innerHTML=d.orders.map(o=>`<tr><td>${esc(o.maDon)}</td><td>${esc(o.danh_sach_mon)}</td><td>${money(o.tong_tien)}</td></tr>`).join('');
+ }catch(e){document.querySelector('#connection').textContent='Mất kết nối server: '+e.message;document.querySelector('#station').textContent='Trạng thái hiển thị có thể đã cũ';}}
+load();setInterval(load,2000);
+</script></html>
